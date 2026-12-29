@@ -141,3 +141,33 @@ def test_fix__deleted_notebook(tmp_path: Path, caplog: LogCaptureFixture) -> Non
     assert [conflict.filename.name for conflict in get_conflict_blobs(repo)] == [
         "nb.ipynb"
     ]
+
+
+@mark.parametrize("use_cwd", [True, False])
+@mark.parametrize(
+    "path, expected",
+    [
+        ("a/*.ipynb", ["a/nb.ipynb", "a/nb[1].ipynb"]),
+        ("**/nb.ipynb", ["a/nb.ipynb", "b/nb.ipynb"]),
+        ("a/nb[1].ipynb", ["a/nb[1].ipynb"]),
+        ("c/*.ipynb", []),
+    ],
+)
+def test_path2conflicts__glob(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    path: str,
+    expected: List[str],
+    use_cwd: bool,
+) -> None:
+    """Expand glob expressions from the current directory or the passed repo."""
+    repo = init_repo_conflicts(tmp_path, ["a/nb.ipynb", "a/nb[1].ipynb", "b/nb.ipynb"])
+    if use_cwd:
+        (tmp_path / "c").mkdir()
+        monkeypatch.chdir(tmp_path)
+
+    conflicts = path2conflicts([Path(path)], repo=None if use_cwd else repo)
+
+    assert sorted(conflict.filename for conflict in conflicts) == [
+        tmp_path / name for name in expected
+    ]
