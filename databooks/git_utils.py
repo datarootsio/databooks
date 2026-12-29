@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Union, cast, overload
+from typing import Collection, Dict, List, Optional, Sequence, Union, cast, overload
 
 from git import Git, InvalidGitRepositoryError, NoSuchPathError
 from git.index import IndexFile
@@ -128,8 +128,19 @@ def get_repo(path: Path) -> Optional[Repo]:
     return repo
 
 
-def get_conflict_blobs(repo: Repo) -> List[ConflictFile]:
-    """Get the source files for conflicts."""
+def get_conflict_blobs(
+    repo: Repo, paths: Optional[Collection[Path]] = None
+) -> List[ConflictFile]:
+    """
+    Get the source files for conflicts.
+
+    Files that do not exist on both sides of the conflict (i.e.: deleted in one of them)
+     are skipped, since there are no two versions to compare.
+    :param repo: The git repo to look for conflicts
+    :param paths: Only consider the conflicts in these (resolved) file paths. Consider
+     all the conflicts in the repo if omitted
+    :return: Files with conflicts
+    """
     unmerged_blobs = repo.index.unmerged_blobs()
     blobs = (
         UnmergedBlob(filename=Path(k), stage=dict(v))
@@ -142,16 +153,26 @@ def get_conflict_blobs(repo: Repo) -> List[ConflictFile]:
             "Expected `repo` to be `pathlib.Path` or `str`, got"
             f" {type(repo.working_dir)}."
         )
-    return [
-        ConflictFile(
-            filename=repo.working_dir / blob.filename,
-            first_log=blob2commit(blob=blob.stage[2], repo=repo),
-            last_log=blob2commit(blob=blob.stage[3], repo=repo),
-            first_contents=blob2str(blob.stage[2]),
-            last_contents=blob2str(blob.stage[3]),
+    conflicts = []
+    for blob in blobs:
+        filename = repo.working_dir / blob.filename
+        if paths is not None and filename.resolve() not in paths:
+            continue
+        if not {2, 3} <= blob.stage.keys():
+            logger.warning(
+                f"Skipping {filename}: it does not exist on both sides of the conflict."
+            )
+            continue
+        conflicts.append(
+            ConflictFile(
+                filename=filename,
+                first_log=blob2commit(blob=blob.stage[2], repo=repo),
+                last_log=blob2commit(blob=blob.stage[3], repo=repo),
+                first_contents=blob2str(blob.stage[2]),
+                last_contents=blob2str(blob.stage[3]),
+            )
         )
-        for blob in blobs
-    ]
+    return conflicts
 
 
 def get_nb_diffs(
