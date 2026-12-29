@@ -22,22 +22,21 @@ def path2conflicts(
     Get the difference model from the path based on the git conflict information.
 
     :param nb_paths: Path to file with conflicts (must be notebook paths)
-    :param repo: The git repo to look for conflicts
+    :param repo: The git repo to look for conflicts. If passed, relative paths are
+     relative to its working directory (instead of the current one)
     :return: Generator of `DiffModel`s, to be resolved
     """
     if any(nb_path.suffix not in ("", ".ipynb") for nb_path in nb_paths):
         raise ValueError(
             "Expected either notebook files, a directory or glob expression."
         )
-    common_parent = find_common_parent(nb_paths)
-    repo = get_repo(common_parent) if repo is None else repo
+    if repo is None:
+        repo = get_repo(find_common_parent(nb_paths))
+    else:
+        nb_paths = [Path(repo.working_dir) / p for p in nb_paths]
     if repo is None:
         raise ValueError("No repo found - cannot compute conflict blobs.")
-    return [
-        file
-        for file in get_conflict_blobs(repo=repo)
-        if any(file.filename.match(str(p.name)) for p in nb_paths)
-    ]
+    return get_conflict_blobs(repo=repo, paths={p.resolve() for p in nb_paths})
 
 
 def conflict2nb(

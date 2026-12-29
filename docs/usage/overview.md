@@ -74,6 +74,9 @@ to determine if the cells have changed or not.
     If a notebook with conflicts (thus not valid JSON/Jupyter) is committed to the repo,
     `databooks fix` will not consider the file as something to fix - same behavior as `git`.
 
+    Notebooks that were deleted on one side of the conflict are skipped, as there are no
+    two versions to compare. Use `git add` or `git rm` to choose whether to keep them.
+
 !!! info "Fun fact"
 
     "Fix" may be a misnomer: the "broken" JSON in the notebook is not actually fixed -
